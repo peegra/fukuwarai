@@ -21,7 +21,7 @@ const Snd=(()=>{
     if([0,3,4,6].includes(i%8))don(at,i%8?.45:.75);kane(at,i%2?.03:.07);if(i%32===28||i%32===30)noise(at,.12,.3,2400);step++}}
   return{init,tick,
     // 角度の段: 0=水平から10度以内, 1=11〜20度 … 8=81〜90度
-    angle:i=>rot&&hold(rot,down(96,i)),size:i=>siz&&hold(siz,down(91,i)),
+    angle:i=>rot&&hold(rot,down(96,i)),size:i=>siz&&hold(siz,down(91,Math.min(i,16))),
     hush(){for(const v of[rot,siz])if(v)v.last=-9},
     grab(){note(520,now(),.09,.3,'sine',900)},miss(){note(190,now(),.14,.25,'sine',120)},drop(){don(now(),.6);note(660,now(),.14,.2)},
     call(){note(784,now(),.1,.26);note(1175,now()+.09,.16,.26)},tick1(hi){note(hi?1318:880,now(),.1,.22)},fly(){for(let i=0;i<6;i++)note(500+i*120,now()+i*.07,.1,.13)},vanish(){note(1400,now(),1.3,.16,'sine',240)},

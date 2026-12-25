@@ -90,19 +90,20 @@ button:focus-visible,.btn:focus-within{outline:4px solid var(--gold);outline-off
 #quit{right:max(2vw,env(safe-area-inset-right));top:max(2vh,env(safe-area-inset-top))}
 #msg:empty{display:none}#msg{position:absolute;left:50%;transform:translateX(-50%);white-space:nowrap;background:var(--ai);border-radius:99px;top:max(2.2vh,env(safe-area-inset-top));font:400 clamp(20px,5vh,46px)/1.2 "Potta One","Hiragino Maru Gothic ProN",sans-serif;padding:.35em 1.1em}
 #tip{position:absolute;left:0;right:0;bottom:max(2.4vh,env(safe-area-inset-bottom));font-size:clamp(14px,2.6vh,21px);padding:0 16px}
+#begin{left:75%;top:74%;transform:translate(-50%,-50%);font-size:clamp(20px,4.4vh,38px);white-space:nowrap}#begin:active{transform:translate(-50%,-46%)}
 #next{right:max(3vw,env(safe-area-inset-right));bottom:max(4vh,env(safe-area-inset-bottom));font-size:clamp(19px,3.8vh,32px)}
 #over,#turn{background:var(--red);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3vh;text-align:center}
 #over div{display:flex;gap:18px;flex-wrap:wrap;justify-content:center}#over p{max-width:34em;font-size:clamp(16px,2.8vh,22px)}
 #turn{display:none;z-index:9}@media (orientation:portrait){#turn{display:flex}}
 #turn i{width:150px;height:104px;border:9px solid #fff;border-radius:16px;animation:t 2.4s infinite}@keyframes t{0%,20%{transform:rotate(-90deg)}60%,100%{transform:none}}
 </style>
-<section id="check" class="scr" hidden style="pointer-events:none"><div class="side" style="pointer-events:auto"><h2 id="checkH">パーツが見つかりました</h2><button id="start" class="main">ゲームスタート</button><button id="redo" class="sub">やりなおす</button></div></section>
-<section id="hud" class="scr" hidden><p id="msg" aria-live="polite"></p><p id="tip"></p><button id="quit" class="sub">やめる</button><button id="next" class="main" hidden>次の福笑い</button></section>
+<section id="check" class="scr" hidden style="pointer-events:none"><div class="side" style="pointer-events:auto"><h2 id="checkH">パーツが見つかりました</h2><button id="start" class="main">この顔であそぶ</button><button id="redo" class="sub">やりなおす</button></div></section>
+<section id="hud" class="scr" hidden><p id="msg" aria-live="polite"></p><p id="tip"></p><button id="quit" class="sub">やめる</button><button id="begin" class="main" hidden>ゲームスタート</button><button id="next" class="main" hidden>次の福笑い</button></section>
 <section id="over" class="scr" hidden><h2 id="overH"></h2><p id="overP"></p><div id="overB"></div></section>
 <section id="turn" class="scr"><i></i><h2>横向きにしてください</h2><p>この福笑いは、タブレットの横画面で遊びます。</p></section>
 
-<script src="face-cut.js"></script>
-<script src="sound.js"></script>
-<script src="bodies.js"></script>
-<script src="game.js"></script>
+<script src="face-cut.js?v=2"></script>
+<script src="sound.js?v=2"></script>
+<script src="bodies.js?v=2"></script>
+<script src="game.js?v=2"></script>
 </body></html>

@@ -1,6 +1,6 @@
 {
 const $=id=>document.getElementById(id),cv=$('stage'),g=cv.getContext('2d'),TAU=Math.PI*2;
-const LIMIT=5,GAP=.55,SMIN=.5,SMAX=1.5;            // 1つを置く秒数、次までの間、元の大きさに対する下限と上限
+const LIMIT=5,GAP=.55,SMIN=.3,SMAX=1.7;            // 1つを置く秒数、次までの間、元の大きさに対する下限と上限
 const MOVE=1.25,TURN=1.6;                           // 指の動きに対する、パーツの移動と回転の倍率
 let S=1,W=1200,H=900,DPR=1;                        // 盤面は高さ900以上・幅1200以上の仮想座標、原点は画面中央
 let mode='title',t=0,face=null,parts=[],body=0,from='title',photoUI=null,lastSec=0,K=.62,confetti=[],revealed=false;
@@ -87,14 +87,16 @@ async function openPast(){
 /* ---------- ゲームの流れ ---------- */
 // parts: s は元の大きさを1とした倍率、a は正しい向きからの角度
 const home=f=>f.parts.map(p=>({p,x:p.x*K,y:p.y*K,s:1,a:0,alpha:1}));
-function setFace(f,isNew){face=f;parts=home(f);go('check');$('checkH').textContent=isNew?'パーツが見つかりました':'この顔であそぶ';show('check')}
-function start(){
+function setFace(f,isNew){face=f;parts=home(f);go('check');$('checkH').textContent=isNew?'パーツが見つかりました':'この顔でいいですか？';show('check')}
+// 「この顔であそぶ」のあと、画面の見かたを見せてスタートを待つ
+function ready(){
   Snd.init();
   parts=face.parts.map(p=>{const a=rand(0,TAU);return{p,out:outline(p.img),hx:p.x*K,hy:p.y*K,ox:Math.cos(a)*700,oy:Math.sin(a)*620,oa:rand(-3,3),
-    s0:(75+5*(Math.random()*11|0))/100,x:p.x*K,y:p.y*K,s:1,a:0,alpha:1,fixed:false}});
+    s0:(55+5*(Math.random()*19|0))/100,x:p.x*K,y:p.y*K,s:1,a:0,alpha:1,fixed:false}});
   order=shuffle([...parts]);act=null;turnNo=0;ptr.clear();base=null;
-  body=Math.random()*Bodies.length|0;revealed=false;go('intro');show('hud');$('next').hidden=true;$('quit').hidden=false;side(true);say('よーい…','');Snd.fly();
+  body=Math.random()*Bodies.length|0;revealed=false;go('intro');show('hud');$('next').hidden=true;$('quit').hidden=false;$('begin').hidden=true;side(true);say('','');Snd.fly();
 }
+function begin(){if(mode!=='ready')return;Snd.init();$('begin').hidden=true;go('count');say('よーい…','');Snd.tick1()}
 // 次のパーツを左の画面に出す。場所・向き・大きさはランダム
 function nextPart(){
   act=order[turnNo++];if(!act)return finish();
@@ -111,7 +113,7 @@ const cx=()=>-W/4;
 const side=on=>$('msg').style.left=on?'25%':'50%';
 function say(a,b){if($('msg').textContent!==a)$('msg').textContent=a;if($('tip').textContent!==b)$('tip').textContent=b}
 function finish(){act=null;base=null;ptr.clear();side(false);go('reveal');say('','');$('quit').hidden=true;Snd.hush();Snd.roll(1.5)}
-$('start').onclick=start;$('redo').onclick=()=>retry();$('quit').onclick=toTitle;$('next').onclick=toTitle;
+$('start').onclick=ready;$('begin').onclick=begin;$('redo').onclick=()=>retry();$('quit').onclick=toTitle;$('next').onclick=toTitle;
 $('goCam').onclick=openCam;$('goPast').onclick=openPast;$('goFile').onclick=pickFile;$('camBack').onclick=toTitle;$('pastBack').onclick=toTitle;
 if(document.fullscreenEnabled){$('full').hidden=false;$('full').onclick=()=>document.documentElement.requestFullscreen().catch(()=>{$('full').hidden=true});document.addEventListener('fullscreenchange',()=>$('full').hidden=!!document.fullscreenElement)}
 
@@ -157,6 +159,14 @@ function cursor(o,x){
   const r=Math.max(o.p.w,o.p.h)*K*o.s/2+20;g.save();g.translate(x+o.x,o.y);g.strokeStyle='#17407a';g.lineWidth=4;g.setLineDash([10,9]);g.beginPath();g.arc(0,0,r,0,TAU);g.stroke();g.setLineDash([]);
   g.rotate(o.a);g.fillStyle='#17407a';g.beginPath();g.moveTo(0,-r-22);g.lineTo(15,-r+1);g.lineTo(-15,-r+1);g.fill();g.restore(); // ▲はパーツの上の向き
 }
+// スタート前に見せる、画面の見かた
+function guide(x,R){
+  const o=parts.find(q=>q.p.key==='nose')||parts[0],s={...o,x:o.hx,y:o.hy,a:Math.sin(clock*1.5)*.35,s:1},r=Math.max(o.p.w,o.p.h)*K/2;
+  g.strokeStyle='#ffc93c';g.lineWidth=20;g.beginPath();g.arc(x,0,R-10,0,TAU);g.stroke();
+  cursor(s,x);g.save();g.translate(x,0);drawPart(g,s,K,true,1);g.restore();
+  label('置くパーツ（▲が上）',x,o.hy+r+58);label('まわりの輪は残り時間（1つ5秒）',x,H/2-62);pad();
+}
+function label(txt,x,y){g.font='900 25px "Zen Maru Gothic",sans-serif';const w=g.measureText(txt).width+44;g.fillStyle='#17407a';g.beginPath();g.roundRect?g.roundRect(x-w/2,y-25,w,50,25):g.rect(x-w/2,y-25,w,50);g.fill();g.fillStyle='#fff';g.textAlign='center';g.textBaseline='middle';g.fillText(txt,x,y+1)}
 function pad(){
   const x=30,y=-H/2+110,w=W/2-60,h=H-150,m=x+w/2;g.fillStyle='#17407a';g.beginPath();g.roundRect?g.roundRect(x,y,w,h,36):g.rect(x,y,w,h);g.fill();
   g.fillStyle='#ffffff30';for(let j=y+50;j<y+h-20;j+=60)for(let i=x+w/2%60;i<x+w-10;i+=60){g.beginPath();g.arc(i,j,3,0,TAU);g.fill()}
@@ -181,13 +191,15 @@ function frame(dt){
     parts.forEach((o,i)=>{const a=ease((t-.15*i)*3);if(!a)return;const k=.8,px=x+o.p.x*k,py=o.p.y*k,s=o.p.key==='nose'||o.p.key==='mouth'?1:Math.sign(o.p.x),lx=x+s*355,ly=py+(o.p.key==='mouth'?30:o.p.key.startsWith('brow')?-46:o.p.key.startsWith('eye')?26:14);
       g.globalAlpha=a;g.strokeStyle='#d9301f';g.lineWidth=3;g.setLineDash([8,7]);g.beginPath();g.ellipse(px,py,o.p.w*k/2,o.p.h*k/2,0,0,TAU);g.stroke();g.setLineDash([]);
       g.beginPath();g.moveTo(px+s*o.p.w*k/2,py);g.lineTo(lx-s*40,ly);g.stroke();g.fillStyle='#17407a';g.beginPath();g.roundRect?g.roundRect(lx-40,ly-20,80,40,20):g.rect(lx-40,ly-20,80,40);g.fill();g.fillStyle='#fff';g.textAlign='center';g.fillText(o.p.name,lx,ly);g.globalAlpha=1});
-  }else if(mode==='intro'||mode==='play'){
+  }else if(['intro','ready','count','play'].includes(mode)){
     const e=ease(t/.6),x=mode==='intro'?-W*.14+(cx()+W*.14)*e:cx(),R=Math.min(392,W/4-14);
     disc(x,0,R,'#fff');headAt(x,0,K,[]);
     if(mode==='intro'){
       for(const o of parts){const f=clamp((t-.35)/.7,0,1)**2;g.save();g.translate(x,0);drawPart(g,{...o,x:o.hx+o.ox*f,y:o.hy+o.oy*f,a:o.oa*f,alpha:1-f},K,true);g.restore()}
-      if(t>1.7){go('play');nextPart()}
-    }else{
+      if(t>1.2){go('ready');$('begin').hidden=false;say('左を見て、右で動かす','')}
+    }else if(mode==='ready')guide(x,R);
+    else if(mode==='count'){pad();if(t>1.1){go('play');nextPart()}}
+    else{
       if(act){
         left-=dt;const n=Math.ceil(left);if(n<lastSec&&n>0){lastSec=n;if(n<=3)Snd.tick1(n===1)}
         g.strokeStyle=left<2?'#17407a':'#ffc93c';g.lineWidth=20;g.beginPath();g.arc(x,0,R-10,-Math.PI/2,-Math.PI/2+TAU*Math.max(0,left/LIMIT));g.stroke();
