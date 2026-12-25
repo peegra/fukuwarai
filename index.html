@@ -85,6 +85,7 @@ button:focus-visible,.btn:focus-within{outline:4px solid var(--gold);outline-off
 
 <style>
 #checkH{white-space:nowrap;font-size:min(5vh,2.5vw)}
+#levels{display:grid;gap:1.3vh}#levels button{text-align:left;padding:.5em 1em;border:4px solid transparent;box-shadow:none}#levels small{display:block;font-size:clamp(13px,1.9vh,17px);font-weight:700}#levels [aria-pressed=true]{background:var(--ai);color:#fff;border-color:var(--gold)}
 #check .side{position:absolute;top:0;bottom:0;right:max(4vw,env(safe-area-inset-right));width:27vw;display:flex;flex-direction:column;justify-content:center;gap:2.4vh}
 #hud{pointer-events:none;text-align:center}#hud button{pointer-events:auto;position:absolute}
 #quit{right:max(2vw,env(safe-area-inset-right));top:max(2vh,env(safe-area-inset-top))}
@@ -97,13 +98,13 @@ button:focus-visible,.btn:focus-within{outline:4px solid var(--gold);outline-off
 #turn{display:none;z-index:9}@media (orientation:portrait){#turn{display:flex}}
 #turn i{width:150px;height:104px;border:9px solid #fff;border-radius:16px;animation:t 2.4s infinite}@keyframes t{0%,20%{transform:rotate(-90deg)}60%,100%{transform:none}}
 </style>
-<section id="check" class="scr" hidden style="pointer-events:none"><div class="side" style="pointer-events:auto"><h2 id="checkH">パーツが見つかりました</h2><button id="start" class="main">この顔であそぶ</button><button id="redo" class="sub">やりなおす</button></div></section>
-<section id="hud" class="scr" hidden><p id="msg" aria-live="polite"></p><p id="tip"></p><button id="quit" class="sub">やめる</button><button id="begin" class="main" hidden>ゲームスタート</button><button id="next" class="main" hidden>次の福笑い</button></section>
+<section id="check" class="scr" hidden style="pointer-events:none"><div class="side" style="pointer-events:auto"><h2 id="checkH">パーツが見つかりました</h2><div id="levels" role="group" aria-label="レベル"><button>レベル1<small>5秒、▲で上の向きがわかる</small></button><button>レベル2<small>4秒、だんだん薄くなる</small></button><button>レベル3<small>4秒、指を置くと消える</small></button></div><button id="start" class="main">この顔であそぶ</button><button id="redo" class="sub">やりなおす</button></div></section>
+<section id="hud" class="scr" hidden><p id="msg" aria-live="polite"></p><p id="tip"></p><button id="quit" class="sub">もどる</button><button id="begin" class="main" hidden>ゲームスタート</button><button id="next" class="main" hidden>次の福笑い</button></section>
 <section id="over" class="scr" hidden><h2 id="overH"></h2><p id="overP"></p><div id="overB"></div></section>
 <section id="turn" class="scr"><i></i><h2>横向きにしてください</h2><p>この福笑いは、タブレットの横画面で遊びます。</p></section>
 
-<script src="face-cut.js?v=2"></script>
-<script src="sound.js?v=2"></script>
-<script src="bodies.js?v=2"></script>
-<script src="game.js?v=2"></script>
+<script src="face-cut.js?v=3"></script>
+<script src="sound.js?v=3"></script>
+<script src="bodies.js?v=3"></script>
+<script src="game.js?v=3"></script>
 </body></html>

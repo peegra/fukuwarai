@@ -1,6 +1,9 @@
 {
 const $=id=>document.getElementById(id),cv=$('stage'),g=cv.getContext('2d'),TAU=Math.PI*2;
-const LIMIT=5,GAP=.55,SMIN=.3,SMAX=1.7;            // 1つを置く秒数、次までの間、元の大きさに対する下限と上限
+// レベル: sec=1つを置く秒数, arrow=上の向きの▲, fade=だんだん薄くなる, hide=指を置くとマウスの矢印に変わる
+const LEVELS=[{sec:5,arrow:true,guide:'置くパーツ（▲が上）'},{sec:4,fade:true,guide:'だんだん薄くなる（▲なし）'},{sec:4,hide:true,guide:'指を置くと矢印に変わる'}];
+let level=0;try{level=Math.min(2,Math.max(0,localStorage.getItem('fukuwarai-level')|0))}catch(e){}
+const GAP=.55,SMIN=.3,SMAX=1.7;            // 次までの間、元の大きさに対する下限と上限
 const MOVE=1.25,TURN=1.6;                           // 指の動きに対する、パーツの移動と回転の倍率
 let S=1,W=1200,H=900,DPR=1;                        // 盤面は高さ900以上・幅1200以上の仮想座標、原点は画面中央
 let mode='title',t=0,face=null,parts=[],body=0,from='title',photoUI=null,lastSec=0,K=.62,confetti=[],revealed=false;
@@ -87,7 +90,8 @@ async function openPast(){
 /* ---------- ゲームの流れ ---------- */
 // parts: s は元の大きさを1とした倍率、a は正しい向きからの角度
 const home=f=>f.parts.map(p=>({p,x:p.x*K,y:p.y*K,s:1,a:0,alpha:1}));
-function setFace(f,isNew){face=f;parts=home(f);go('check');$('checkH').textContent=isNew?'パーツが見つかりました':'この顔でいいですか？';show('check')}
+let fresh=false;
+function setFace(f,isNew){fresh=!!isNew;face=f;parts=home(f);go('check');$('checkH').textContent=isNew?'パーツが見つかりました':'この顔でいいですか？';show('check')}
 // 「この顔であそぶ」のあと、画面の見かたを見せてスタートを待つ
 function ready(){
   Snd.init();
@@ -101,7 +105,7 @@ function begin(){if(mode!=='ready')return;Snd.init();$('begin').hidden=true;go('
 function nextPart(){
   act=order[turnNo++];if(!act)return finish();
   Object.assign(act,{x:(Math.random()<.5?-1:1)*rand(150,235),y:rand(-250,250),a:rand(-2.1,2.1),s:act.s0,alpha:1});
-  left=LIMIT;lastSec=LIMIT;moved=false;rebase();say(act.p.name+'を置け！','');Snd.call();
+  left=lastSec=LEVELS[level].sec;act.hidden=false;moved=false;rebase();say(act.p.name+'を置け！','');Snd.call();
 }
 function place(late){
   // 顔からはみ出したまま時間切れになったら、いちばん近い顔のふちに置く
@@ -113,7 +117,10 @@ const cx=()=>-W/4;
 const side=on=>$('msg').style.left=on?'25%':'50%';
 function say(a,b){if($('msg').textContent!==a)$('msg').textContent=a;if($('tip').textContent!==b)$('tip').textContent=b}
 function finish(){act=null;base=null;ptr.clear();side(false);go('reveal');say('','');$('quit').hidden=true;Snd.hush();Snd.roll(1.5)}
-$('start').onclick=ready;$('begin').onclick=begin;$('redo').onclick=()=>retry();$('quit').onclick=toTitle;$('next').onclick=toTitle;
+const lvBtns=[...document.querySelectorAll('#levels button')];
+function setLevel(n){level=n;lvBtns.forEach((b,i)=>b.setAttribute('aria-pressed',i===n));try{localStorage.setItem('fukuwarai-level',n)}catch(e){}}
+lvBtns.forEach((b,i)=>b.onclick=()=>setLevel(i));setLevel(level);
+$('start').onclick=ready;$('begin').onclick=begin;$('redo').onclick=()=>retry();$('quit').onclick=()=>{Snd.hush();act=null;base=null;ptr.clear();rings=[];setFace(face,fresh)};$('next').onclick=toTitle;
 $('goCam').onclick=openCam;$('goPast').onclick=openPast;$('goFile').onclick=pickFile;$('camBack').onclick=toTitle;$('pastBack').onclick=toTitle;
 if(document.fullscreenEnabled){$('full').hidden=false;$('full').onclick=()=>document.documentElement.requestFullscreen().catch(()=>{$('full').hidden=true});document.addEventListener('fullscreenchange',()=>$('full').hidden=!!document.fullscreenElement)}
 
@@ -140,7 +147,7 @@ function move(){
   if(Math.hypot(p.x-b.x,p.y-b.y)>10||Math.abs(p.a-b.a)>.08||Math.abs(p.s-b.s)>.03)moved=true;
 }
 cv.addEventListener('pointerdown',e=>{if(mode!=='play')return;e.preventDefault();try{cv.setPointerCapture(e.pointerId)}catch(_){}
-  if(ptr.size>=2)return;ptr.set(e.pointerId,pos(e));rebase()});
+  if(ptr.size>=2)return;ptr.set(e.pointerId,pos(e));if(act&&LEVELS[level].hide)act.hidden=true;rebase()});
 cv.addEventListener('pointermove',e=>{if(!ptr.has(e.pointerId))return;ptr.set(e.pointerId,pos(e));if(act&&base)move()});
 const up=ok=>e=>{if(!ptr.delete(e.pointerId))return;
   // すべての指をはなしたら決定。触れただけ・顔の外のときは、時間内なら続けられる
@@ -155,22 +162,30 @@ function drawPart(q,o,k,line,alpha=o.alpha){if(alpha<=0)return;q.save();q.global
 // 顔キャンバスと同じ縮尺で描く（呼ぶ側で拡大縮小する）
 function drawFace(q,f,ps,line){q.drawImage(f.base,-FW/2,-FH/2);for(const o of ps)drawPart(q,o,1,line)}
 function headAt(x,y,k,ps,rot=0,line=false,sx=1){g.save();g.translate(x,y);g.rotate(rot);g.scale(k*sx,k);if(face||mode==='title')drawFace(g,face||okame,ps,line);g.restore()}
+// 動かしているパーツ。rest は残り時間の割合(1→0)
+function aim(o,x,rest){
+  if(o.hidden)return pointer(x+o.x,o.y);
+  cursor(o,x);g.save();g.translate(x,0);drawPart(g,o,K,true,LEVELS[level].fade?clamp(rest,0,1):1);g.restore();
+}
+// マウスの矢印。先端がパーツの中心
+function pointer(x,y){g.save();g.translate(x,y);g.scale(2.6,2.6);g.beginPath();[[0,0],[0,17],[4,13.2],[6.7,19.4],[9.4,18.2],[6.8,12.2],[12.2,12.2]].forEach((q,i)=>i?g.lineTo(...q):g.moveTo(...q));g.closePath();g.lineJoin='round';g.lineWidth=3;g.strokeStyle='#fff';g.stroke();g.fillStyle='#111';g.fill();g.restore()}
 function cursor(o,x){
   const r=Math.max(o.p.w,o.p.h)*K*o.s/2+20;g.save();g.translate(x+o.x,o.y);g.strokeStyle='#17407a';g.lineWidth=4;g.setLineDash([10,9]);g.beginPath();g.arc(0,0,r,0,TAU);g.stroke();g.setLineDash([]);
+  if(!LEVELS[level].arrow){g.restore();return}
   g.rotate(o.a);g.fillStyle='#17407a';g.beginPath();g.moveTo(0,-r-22);g.lineTo(15,-r+1);g.lineTo(-15,-r+1);g.fill();g.restore(); // ▲はパーツの上の向き
 }
 // スタート前に見せる、画面の見かた
 function guide(x,R){
-  const o=parts.find(q=>q.p.key==='nose')||parts[0],s={...o,x:o.hx,y:o.hy,a:Math.sin(clock*1.5)*.35,s:1},r=Math.max(o.p.w,o.p.h)*K/2;
+  const o=parts.find(q=>q.p.key==='nose')||parts[0],s={...o,x:o.hx,y:o.hy,a:Math.sin(clock*1.5)*.35,s:1,hidden:!!LEVELS[level].hide&&clock%3>1.5},r=Math.max(o.p.w,o.p.h)*K/2;
   g.strokeStyle='#ffc93c';g.lineWidth=20;g.beginPath();g.arc(x,0,R-10,0,TAU);g.stroke();
-  cursor(s,x);g.save();g.translate(x,0);drawPart(g,s,K,true,1);g.restore();
-  label('置くパーツ（▲が上）',x,o.hy+r+58);label('まわりの輪は残り時間（1つ5秒）',x,H/2-62);pad();
+  aim(s,x,1-clock%3/2.6);
+  label(LEVELS[level].guide,x,o.hy+r+58);label(`まわりの輪は残り時間（1つ${LEVELS[level].sec}秒）`,x,H/2-62);pad();
 }
 function label(txt,x,y){g.font='900 25px "Zen Maru Gothic",sans-serif';const w=g.measureText(txt).width+44;g.fillStyle='#17407a';g.beginPath();g.roundRect?g.roundRect(x-w/2,y-25,w,50,25):g.rect(x-w/2,y-25,w,50);g.fill();g.fillStyle='#fff';g.textAlign='center';g.textBaseline='middle';g.fillText(txt,x,y+1)}
 function pad(){
   const x=30,y=-H/2+110,w=W/2-60,h=H-150,m=x+w/2;g.fillStyle='#17407a';g.beginPath();g.roundRect?g.roundRect(x,y,w,h,36):g.rect(x,y,w,h);g.fill();
   g.fillStyle='#ffffff30';for(let j=y+50;j<y+h-20;j+=60)for(let i=x+w/2%60;i<x+w-10;i+=60){g.beginPath();g.arc(i,j,3,0,TAU);g.fill()}
-  g.textAlign='center';g.textBaseline='middle';g.fillStyle='#fff';
+  g.textAlign='center';g.textBaseline='middle';g.fillStyle='#ffc93c';g.font='900 30px "Zen Maru Gothic",sans-serif';g.fillText('レベル'+(level+1),m,y+44);g.fillStyle='#fff';
   if(!ptr.size){g.font='900 34px "Zen Maru Gothic",sans-serif';g.fillText('ここに指を置いて動かす',m,y+h/2-60);g.font='700 27px "Zen Maru Gothic",sans-serif';g.fillText('1本の指で移動',m,y+h/2);g.fillText('2本の指で向きと大きさ',m,y+h/2+44);g.fillText('はなすと決定',m,y+h/2+88)}
   parts.forEach((o,i)=>{g.fillStyle=i<parts.filter(q=>q.fixed).length?'#ffc93c':'#ffffff40';g.beginPath();g.arc(m+(i-2.5)*38,y+h-36,10,0,TAU);g.fill()});
   const q=[...ptr.values()];g.strokeStyle='#ffc93c';g.lineWidth=7;if(q[1]){g.beginPath();g.moveTo(...q[0]);g.lineTo(...q[1]);g.stroke()}for(const [a,b] of q){g.beginPath();g.arc(a,b,54,0,TAU);g.stroke()}
@@ -202,8 +217,8 @@ function frame(dt){
     else{
       if(act){
         left-=dt;const n=Math.ceil(left);if(n<lastSec&&n>0){lastSec=n;if(n<=3)Snd.tick1(n===1)}
-        g.strokeStyle=left<2?'#17407a':'#ffc93c';g.lineWidth=20;g.beginPath();g.arc(x,0,R-10,-Math.PI/2,-Math.PI/2+TAU*Math.max(0,left/LIMIT));g.stroke();
-        cursor(act,x);g.save();g.translate(x,0);drawPart(g,act,K,true,1);g.restore();
+        g.strokeStyle=left<2?'#17407a':'#ffc93c';g.lineWidth=20;g.beginPath();g.arc(x,0,R-10,-Math.PI/2,-Math.PI/2+TAU*Math.max(0,left/LEVELS[level].sec));g.stroke();
+        aim(act,x,left/LEVELS[level].sec);
         disc(x-R+44,H/2-66,42,'#17407a');g.fillStyle='#fff';g.font='400 46px "Potta One",sans-serif';g.textAlign='center';g.textBaseline='middle';g.fillText(Math.max(1,n),x-R+44,H/2-64);
         if(left<=0)place(true);
       }else if((wait-=dt)<=0)nextPart();
