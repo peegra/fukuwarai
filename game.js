@@ -23,7 +23,7 @@ function makeWave(){const c=mk(120,60),q=c.getContext('2d');q.strokeStyle='#ffff
 const scr=['title','cam','past','check','hud','over'];
 function show(...ids){for(const i of scr)$(i).hidden=!ids.includes(i)}
 function go(m){mode=m;t=0}
-function toTitle(){Snd.stop();Snd.hush();stopCam();parts=[];face=null;confetti=[];from='title';go('title');show('title')}
+function toTitle(){$('result').hidden=true;Snd.stop();Snd.hush();stopCam();parts=[];face=null;confetti=[];from='title';go('title');show('title')}
 function dialog(h,p,btns){$('overH').textContent=h;$('overP').textContent=p;$('overB').replaceChildren(...btns.map(([txt,fn,cls])=>{const b=document.createElement('button');b.textContent=txt;b.className=cls||'';b.onclick=fn;return b}));show('over')}
 
 /* ---------- 写真 ---------- */
@@ -66,7 +66,7 @@ const mem=[];
 const store=async(m,f)=>{const d=await db;if(!d)return null;return new Promise((ok,ng)=>{const x=d.transaction('g',m),r=f(x.objectStore('g'));x.oncomplete=()=>ok(r.result);x.onerror=x.onabort=()=>ng(x.error)})};
 async function saveResult(){
   const f=face,c=mk(400,500),q=c.getContext('2d');q.fillStyle='#f6dcd6';q.fillRect(0,0,400,500);q.translate(200,250);q.scale(.5,.5);const keep=flat;flat=0;drawFace(q,f,parts.map(o=>({...o,alpha:1})));flat=keep;
-  const rec={id:Date.now(),thumb:c.toDataURL('image/jpeg',.85),builtin:f===okame||!!f.builtin};
+  const rec={id:Date.now(),thumb:c.toDataURL('image/jpeg',.85),score:verdict?.score,builtin:f===okame||!!f.builtin};
   if(!rec.builtin){f.ser??={hh:f.hh,base:f.base.toDataURL(),parts:f.parts.map(p=>({...p,img:p.img.toDataURL()}))};rec.face=f.ser}
   try{if(!await db)throw 0;await store('readwrite',s=>s.put(rec));const all=(await store('readonly',s=>s.getAllKeys())).sort((a,b)=>a-b);for(const k of all.slice(0,-40))await store('readwrite',s=>s.delete(k))}catch(e){mem.push(rec)}
 }
@@ -79,7 +79,7 @@ async function openPast(){
   card(c.toDataURL(),'おかめ（見本の顔）',()=>setFace(okame));
   let list=[];try{list=await store('readonly',s=>s.getAll())||[]}catch(e){}
   for(const r of [...list,...mem].sort((a,b)=>b.id-a.id)){
-    const d=new Date(r.id);card(r.thumb,`${d.getFullYear()}年${d.getMonth()+1}月${d.getDate()}日`,async()=>{
+    const d=new Date(r.id);card(r.thumb,`${d.getFullYear()}年${d.getMonth()+1}月${d.getDate()}日`+(r.score>=0?`　${r.score}点`:''),async()=>{
       if(r.builtin)return setFace(okame);
       try{setFace({hh:r.face.hh,ser:r.face,base:await img2cv(r.face.base),parts:await Promise.all(r.face.parts.map(async p=>({...p,img:await img2cv(p.img)})))})}
       catch(e){dialog('この福笑いは開けませんでした','データが壊れているようです。別の顔を選んでください。',[['もどる',openPast,'main']])}
@@ -90,7 +90,7 @@ async function openPast(){
 /* ---------- ゲームの流れ ---------- */
 // parts: s は元の大きさを1とした倍率、a は正しい向きからの角度
 const home=f=>f.parts.map(p=>({p,x:p.x*K,y:p.y*K,s:1,a:0,alpha:1}));
-let fresh=false;
+let fresh=false,verdict=null,shown=-1;
 function setFace(f,isNew){fresh=!!isNew;face=f;parts=home(f);go('check');$('checkH').textContent=isNew?'パーツが見つかりました':'この顔でいいですか？';show('check')}
 // 「この顔であそぶ」のあと、画面の見かたを見せてスタートを待つ
 function ready(){
@@ -195,7 +195,10 @@ function pad(){
 const disc=(x,y,r,c)=>{g.fillStyle=c;g.beginPath();g.arc(x,y,r,0,TAU);g.fill()};
 const titleParts=home(okame).map((o,i)=>({...o,out:outline(o.p.img),ox:o.x+[-70,60,40,-30,75,-85][i],oy:o.y+[-20,45,-55,60,20,-10][i],oa:[.5,-.35,.25,2.9,-.6,.4][i],s:[1.1,.85,1.2,1,1.25,1.1][i]}));
 let clock=0;
+let bgmNow=-1;
 function frame(dt){
+  const want=['title','photo','check','intro','ready'].includes(mode)?.9:['count','play'].includes(mode)?.2:0; // ゲーム中は音の手がかりを邪魔しない大きさ
+  if(want!==bgmNow&&Snd.bgm(want))bgmNow=want;
   clock+=dt;t+=dt;Snd.tick();
   flat=!level||!face?0:mode==='count'?clamp(t/.6,0,1):mode==='play'?1:mode==='reveal'?clamp(1-(t-1.6)/.25,0,1):0;
   g.setTransform(1,0,0,1,0,0);g.fillStyle='#d9301f';g.fillRect(0,0,cv.width,cv.height);
@@ -229,34 +232,40 @@ function frame(dt){
     }
     rings=rings.filter(r=>(r.t+=dt)<.5);for(const r of rings){g.globalAlpha=1-r.t*2;g.strokeStyle=r.c;g.lineWidth=8;g.beginPath();g.arc(r.x,r.y,30+r.t*160,0,TAU);g.stroke();g.globalAlpha=1}
   }else if(mode==='reveal'){
-    const rx=cx()*(1-ease((t-.1)/.9));disc(rx,0,392,'#fff');const open=t>1.6;if(open&&!revealed){revealed=true;Snd.ta();burst();say('できた！','');saveResult().catch(console.error)}
+    const rx=cx()*(1-ease((t-.1)/.9));disc(rx,0,392,'#fff');const open=t>1.6;if(open&&!revealed){revealed=true;verdict=Result.judge(parts);Snd.ta();burst();say('できた！','');saveResult().catch(console.error)}
     const e=open?Math.min(1,(t-1.6)/.25):0;for(const o of parts)o.alpha=e;
     headAt(open?0:rx+Math.sin(t*60)*3,0,K*(open?1+.12*Math.exp(-(t-1.6)*5):1),parts);
-    if(t>4){go('dance');say('','');Snd.play();$('next').hidden=true}
+    if(t>4){go('dance');say('','');Snd.play();shown=-1;$('next').hidden=true;$('score').textContent=0;$('talk').style.visibility='hidden';$('who').textContent=verdict.who+'より';$('line').textContent=verdict.line;$('detail').textContent=verdict.detail;$('result').hidden=false}
   }else if(mode==='dance')dance();
   if(confetti.length){for(const c of confetti){c.y+=c.v*dt;c.x+=Math.sin(clock*2+c.r)*30*dt;if(c.y>H/2+20){c.y=-H/2-20;c.x=rand(-W/2,W/2)}g.save();g.translate(c.x,c.y);g.rotate(clock*c.w+c.r);g.scale(1,Math.cos(clock*3+c.r));g.fillStyle=c.c;g.fillRect(-9,-6,18,12);g.restore()}}
 }
 function burst(){confetti=Array.from({length:70},()=>({x:rand(-W/2,W/2),y:rand(-H*1.4,-H/2),v:rand(90,220),r:rand(0,6),w:rand(-2,2),c:['#ffc93c','#fff','#17407a','#ff8f86'][Math.random()*4|0]}))}
 function dance(){
-  const hk=570/face.hh,u=570/3/100,b=t*Snd.BPM/60,bar=Math.floor(b/8)%4,q=b%8,pop=ease(t*2.2);
+  const hk=570/face.hh,u=570/3/100,b=t*Snd.BPM/60,bar=Math.floor(b/8)%4,q=b%8,pop=ease(t*2.2),mx=W*.19*ease(t*1.4); // 左に点数を出すので、右寄りで踊る
   const hop=Math.abs(Math.sin(Math.PI*b)),side=Math.sin(Math.PI*b/2),foot=H/2-58;
   let x=side*26,y=-hop*22,tilt=side*.09,a=1+.7*Math.sin(Math.PI*b),c=1-.7*Math.sin(Math.PI*b),sx=1;
   if(bar===1){a=c=2.1+.5*Math.sin(TAU*b/2);y=-hop*40;tilt=side*.05}                       // ばんざい
-  if(bar===2){x=Math.sin(Math.PI*b/4)*170;tilt=Math.sin(Math.PI*b/4)*.13;a=side>0?2.3:.5;c=side>0?.5:2.3}  // 横に歩く
+  if(bar===2){x=Math.sin(Math.PI*b/4)*110;tilt=Math.sin(Math.PI*b/4)*.13;a=side>0?2.3:.5;c=side>0?.5:2.3}  // 横に歩く
   if(bar===3){sx=q<4?Math.cos(Math.PI*b/2):1;if(Math.abs(sx)<.06)sx=.06;a=c=1.5+.6*side;y=-hop*(q<4?14:46)}  // くるりと回る
-  disc(0,-20,410,'#ffc93c');
+  x+=mx;disc(mx,-20,410,'#ffc93c');
   g.fillStyle='#a81c12';g.beginPath();g.ellipse(0,foot+34,W,70,0,0,TAU);g.fill();g.fillStyle='#00000030';g.beginPath();g.ellipse(x,foot+4,150-hop*30,17,0,0,TAU);g.fill();
   g.save();g.translate(x,foot+y);g.scale(sx,1);
   const sq=1-.05*(1-hop),neck=-100*u*sq*pop;
   g.save();g.translate(0,neck);g.scale(u*pop,u*sq*pop);g.lineCap='round';g.lineJoin='round';Bodies[body].d(g,a,c,Math.sin(Math.PI*b));g.restore();
   g.translate(0,neck+5);g.rotate(tilt);g.translate(0,-285);headAt(0,0,hk,parts);g.restore();
-  if(t>1.5&&$('next').hidden)$('next').hidden=false;
+  const n=Math.round(verdict.score*clamp((t-.7)/1.5,0,1));
+  if(n!==shown){if(n>>3!==shown>>3&&n)Snd.score(n>>3);shown=n;$('score').textContent=n}
+  if(t>2.5&&$('talk').style.visibility==='hidden'){$('talk').style.visibility='visible';Snd.drop()}
+  if(t>3.2&&$('next').hidden)$('next').hidden=false;
 }
 
 let prev=0;
 const portrait=matchMedia('(orientation:portrait)');
 function loop(n){const dt=Math.min(.1,(n-prev)/1000||0);prev=n;if(!portrait.matches)frame(dt);requestAnimationFrame(loop)}
-addEventListener('resize',fit);document.addEventListener('visibilitychange',()=>{if(document.hidden){if(mode==='dance')Snd.stop()}else if(mode==='dance'){Snd.init();Snd.play()}});
+addEventListener('resize',fit);document.addEventListener('visibilitychange',()=>{if(document.hidden)Snd.pause();else Snd.init()});
+// ブラウザの決まりで、音は最初のタップのあとから鳴る
+for(const n of['touchend','pointerup'])addEventListener(n,()=>Snd.init(),true);
+addEventListener('click',e=>{Snd.init();const b=e.target.closest?.('button');if(b||!['count','play','reveal','dance'].includes(mode))Snd.tap(b?.classList.contains('main'))},true);
 fit();makeWave();show('title');document.fonts?.ready.then(()=>{});requestAnimationFrame(loop);
 window.__game={get mode(){return mode},get parts(){return parts},get S(){return S},get W(){return W},get act(){return act},angleStep,sizeStep,setBody:i=>body=i,frame};
 }
