@@ -42,7 +42,7 @@ const Bodies=(()=>{
       S(g,K,[-30,50],[30,50],[36,78],[4,78],[0,68],[-4,78],[-36,78]);S(g,'#fff',[-32,54],[-29,54],[-34,78],[-36,78]);S(g,'#fff',[32,54],[29,54],[34,78],[36,78]);
       S(g,C,[-36,0],[36,0],[33,60],[-33,60]);S(g,D,[14,0],[36,0],[33,60],[20,60]);
       S(g,K,[-15,-6],[15,-6],[0,17]);S(g,SK,[-10,-8],[10,-8],[0,10]);
-      g.fillStyle='#fff';g.font='900 32px "Potta One",sans-serif';g.textAlign='center';g.textBaseline='middle';g.fillText('福',0,39);
+      g.fillStyle='#fff';g.font='900 26px "Potta One",sans-serif';g.textAlign='center';g.textBaseline='middle';g.fillText('風呂',0,38);
       arm(g,1,b,sl);
       // 足もとではずむボール
       const y=88-Math.abs(m)*34;E(g,-66,y,12,12,'#fff');g.strokeStyle=K;g.lineWidth=2;g.beginPath();g.arc(-66,y,12,0,7);g.stroke();
