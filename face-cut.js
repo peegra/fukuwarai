@@ -15,11 +15,16 @@ function prepareAI(){
     }
   })().catch(e=>{aiReady=null;throw e});
 }
-async function findFace(cv){
+// target を渡すと、その四角の中に中心がある顔だけを選ぶ
+async function findFace(cv,target){
   await prepareAI();
   for(const [inputSize,scoreThreshold] of [[416,.45],[608,.3],[224,.3],[160,.25]]){
-    const r=await faceapi.detectAllFaces(cv,new faceapi.TinyFaceDetectorOptions({inputSize,scoreThreshold})).withFaceLandmarks();
-    if(r.length){r.sort((a,b)=>b.detection.box.area-a.detection.box.area);return r[0].landmarks.positions.map(p=>[p.x,p.y])}
+    let r=await faceapi.detectAllFaces(cv,new faceapi.TinyFaceDetectorOptions({inputSize,scoreThreshold})).withFaceLandmarks();
+    if(target){
+      const mid=q=>{const b=q.detection.box;return[b.x+b.width/2,b.y+b.height/2]},cx=target.x+target.w/2,cy=target.y+target.h/2,far=q=>{const m=mid(q);return Math.hypot((m[0]-cx)/target.w,(m[1]-cy)/target.h)};
+      r=r.filter(q=>{const m=mid(q);return Math.abs(m[0]-cx)<target.w/2&&Math.abs(m[1]-cy)<target.h/2}).sort((a,b)=>far(a)-far(b));
+    }else r.sort((a,b)=>b.detection.box.area-a.detection.box.area);
+    if(r.length){return r[0].landmarks.positions.map(p=>[p.x,p.y])}
   }
   return null;
 }

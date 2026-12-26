@@ -20,7 +20,7 @@ function makeWave(){const c=mk(120,60),q=c.getContext('2d');q.strokeStyle='#ffff
   wave=g.createPattern(c,'repeat')}
 
 /* ---------- 画面の切り替え ---------- */
-const scr=['title','cam','past','check','hud','over'];
+const scr=['title','cam','crop','past','check','hud','over'];
 function show(...ids){for(const i of scr)$(i).hidden=!ids.includes(i)}
 function go(m){mode=m;t=0}
 function toTitle(){$('result').hidden=true;Snd.stop();Snd.hush();stopCam();parts=[];face=null;confetti=[];from='title';go('title');show('title')}
@@ -43,19 +43,45 @@ async function openCam(){
 }
 $('shut').onclick=()=>{const v=$('video');if(!v.videoWidth)return;const c=mk(v.videoWidth,v.videoHeight);c.getContext('2d').drawImage(v,0,0);Snd.tick1(1);stopCam();analyse(c)};
 $('flip').onclick=()=>{facing=facing==='user'?'environment':'user';openCam()};
-async function fromFile(inp){
+async function fromFile(inp,choose){
   const f=inp.files[0];inp.value='';if(!f)return;const url=URL.createObjectURL(f);
-  try{const im=new Image();im.src=url;await im.decode();const k=Math.min(1,1920/Math.max(im.naturalWidth,im.naturalHeight)),c=mk(im.naturalWidth*k,im.naturalHeight*k);c.getContext('2d').drawImage(im,0,0,c.width,c.height);await analyse(c)}
+  try{const im=new Image();im.src=url;await im.decode();if(choose){if(photo)URL.revokeObjectURL(photo.url);photo={im,url,w:im.naturalWidth,h:im.naturalHeight,sel:null};from='file';return openCrop()}const k=Math.min(1,1920/Math.max(im.naturalWidth,im.naturalHeight)),c=mk(im.naturalWidth*k,im.naturalHeight*k);c.getContext('2d').drawImage(im,0,0,c.width,c.height);await analyse(c)}
   catch(e){go('photo');dialog('写真を開けませんでした','JPEGかPNGの写真を選んでください。',[['写真を選びなおす',pickFile,'main'],['もどる',toTitle,'sub']])}
-  finally{URL.revokeObjectURL(url)}
+  finally{if(photo?.url!==url)URL.revokeObjectURL(url)}
 }
 function pickFile(){Snd.init();from='file';prepareAI().catch(()=>{});$('file').click()}
-$('file').onchange=e=>fromFile(e.target);$('fileCam').onchange=e=>fromFile(e.target);
-const retry=()=>from==='cam'?openCam():from==='file'?pickFile():from==='past'?openPast():toTitle();
-async function analyse(c){
+$('file').onchange=e=>fromFile(e.target,true);$('fileCam').onchange=e=>fromFile(e.target);
+const retry=()=>from==='cam'?openCam():from==='file'?(photo?openCrop():pickFile()):from==='past'?openPast():toTitle();
+/* ---------- 選んだ写真から、遊ぶ顔を指で囲む ---------- */
+let photo=null,stroke=null,cropId=null,view=null; // photo.sel は写真の画素での四角
+const cc=$('cropCv');
+function openCrop(){go('photo');show('crop');stroke=null;cropId=null;fitCrop()}
+function fitCrop(){
+  if(!photo||$('crop').hidden)return;const b=cc.getBoundingClientRect(),r=Math.min(devicePixelRatio||1,2);cc.width=b.width*r;cc.height=b.height*r;
+  const k=Math.min(cc.width/photo.w,cc.height/photo.h),im=mk(photo.w*k,photo.h*k),q=im.getContext('2d');q.imageSmoothingQuality='high';q.drawImage(photo.im,0,0,im.width,im.height);
+  view={k,r,im,x:(cc.width-im.width)/2,y:(cc.height-im.height)/2};drawCrop();
+}
+function drawCrop(){
+  const q=cc.getContext('2d'),v=view,s=photo.sel;q.clearRect(0,0,cc.width,cc.height);q.drawImage(v.im,v.x,v.y);q.lineWidth=6*v.r;q.lineCap=q.lineJoin='round';q.strokeStyle='#ffc93c';
+  if(stroke){q.beginPath();for(const [x,y] of stroke)q.lineTo(v.x+x*v.k,v.y+y*v.k);q.stroke()}
+  else if(s){const e=[v.x+(s.x+s.w/2)*v.k,v.y+(s.y+s.h/2)*v.k,s.w/2*v.k,s.h/2*v.k,0,0,TAU];q.fillStyle='#1b0d0bb0';q.beginPath();q.rect(v.x,v.y,v.im.width,v.im.height);q.moveTo(e[0]+e[2],e[1]);q.ellipse(...e);q.fill('evenodd');q.beginPath();q.ellipse(...e);q.stroke()}
+  $('cropOk').disabled=!s||!!stroke;$('cropP').textContent=s?'囲みなおすときは、もう一度指で囲みます。':'何人か写っていても、囲んだ1人だけを使います。';
+}
+const cropPos=e=>{const b=cc.getBoundingClientRect(),v=view;return[clamp(((e.clientX-b.left)*v.r-v.x)/v.k,0,photo.w),clamp(((e.clientY-b.top)*v.r-v.y)/v.k,0,photo.h)]};
+cc.addEventListener('pointerdown',e=>{if(cropId!==null)return;e.preventDefault();cropId=e.pointerId;try{cc.setPointerCapture(cropId)}catch(_){}stroke=[cropPos(e)];drawCrop()});
+cc.addEventListener('pointermove',e=>{if(e.pointerId!==cropId)return;stroke.push(cropPos(e));drawCrop()});
+const cropEnd=ok=>e=>{if(e.pointerId!==cropId)return;cropId=null;const b=box(stroke),w=b.x1-b.x0,h=b.y1-b.y0,min=36*view.r/view.k;stroke=null;if(ok&&w>min&&h>min)photo.sel={x:b.x0,y:b.y0,w,h};drawCrop()};
+cc.addEventListener('pointerup',cropEnd(true));cc.addEventListener('pointercancel',cropEnd(false));addEventListener('resize',fitCrop);
+$('cropRe').onclick=pickFile;$('cropBack').onclick=toTitle;
+$('cropOk').onclick=()=>{ // 髪や輪郭が切れないよう、囲みより広めに切り出す。元の写真の細かさをそのまま使う
+  const s=photo.sel,m=Math.max(s.w,s.h)*.6,x=Math.max(0,s.x-m),y=Math.max(0,s.y-m),w=Math.min(photo.w,s.x+s.w+m)-x,h=Math.min(photo.h,s.y+s.h+m)-y,k=clamp(900/Math.max(w,h),Math.min(1,1600/Math.max(w,h)),3),c=mk(w*k,h*k),q=c.getContext('2d');
+  q.imageSmoothingQuality='high';q.drawImage(photo.im,x,y,w,h,0,0,c.width,c.height);analyse(c,{x:(s.x-x)*k,y:(s.y-y)*k,w:s.w*k,h:s.h*k});
+};
+async function analyse(c,target){
   go('photo');dialog('顔のパーツを見つけています','はじめの1回は、少し時間がかかります。',[]);
   await new Promise(r=>setTimeout(r,60));
-  let lm;try{lm=await findFace(c)}catch(e){console.error(e);return dialog('顔認識を読み込めませんでした','インターネットの接続を確認して、もう一度お試しください。',[['もう一度ためす',()=>analyse(c),'main'],['もどる',toTitle,'sub']])}
+  let lm;try{lm=await findFace(c,target)}catch(e){console.error(e);return dialog('顔認識を読み込めませんでした','インターネットの接続を確認して、もう一度お試しください。',[['もう一度ためす',()=>analyse(c,target),'main'],['もどる',toTitle,'sub']])}
+  if(!lm&&target)return dialog('囲んだ中に、顔が見つかりませんでした','顔全体が入るように、少し大きめに囲んでください。横顔や、小さく写った顔は見つからないことがあります。',[['もう一度囲む',openCrop,'main'],['写真を選びなおす',pickFile],['もどる',toTitle,'sub']]);
   if(!lm)return dialog('顔が見つかりませんでした','正面を向いて、明るい場所で、顔が大きく写った写真にしてください。前髪は眉にかからないほうが、きれいに切り離せます。',[[from==='cam'?'撮りなおす':'写真を選びなおす',retry,'main'],['もどる',toTitle,'sub']]);
   setFace(cutFace(c,lm),true);
 }

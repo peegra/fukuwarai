@@ -74,6 +74,15 @@ button:focus-visible,.btn:focus-within{outline:4px solid var(--gold);outline-off
 </section>
 
 <style>
+#crop{background:#1b0d0b;display:flex;gap:2.5vw}
+#cropCv{flex:1;height:100%;touch-action:none;cursor:crosshair}
+#crop div{width:25vw;display:flex;flex-direction:column;justify-content:center;gap:2.4vh}
+#crop h2{font-size:clamp(22px,4.6vh,38px);line-height:1.35;word-break:auto-phrase}#crop p{font-size:clamp(14px,2.4vh,20px)}
+#crop button:disabled{opacity:.35;box-shadow:none}#crop .sub{padding:.8em .5em}
+</style>
+<section id="crop" class="scr" hidden><canvas id="cropCv" aria-label="選んだ写真"></canvas><div><h2>遊ぶ顔を、<br>指でぐるっと<br>囲んでください</h2><p id="cropP" aria-live="polite"></p><button id="cropOk" class="main" disabled>この顔にする</button><button id="cropRe" class="sub">写真を選びなおす</button><button id="cropBack" class="sub">もどる</button></div></section>
+
+<style>
 #past{overflow-y:auto;touch-action:pan-y;background:var(--red)}
 #past header{display:flex;align-items:center;gap:24px;margin-bottom:3vh}
 #cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:22px}
@@ -108,9 +117,9 @@ button:focus-visible,.btn:focus-within{outline:4px solid var(--gold);outline-off
 <section id="over" class="scr" hidden><h2 id="overH"></h2><p id="overP"></p><div id="overB"></div></section>
 <section id="turn" class="scr"><i></i><h2>横向きにしてください</h2><p>この福笑いは、タブレットの横画面で遊びます。</p></section>
 
-<script src="face-cut.js?v=6"></script>
-<script src="sound.js?v=6"></script>
-<script src="bodies.js?v=6"></script>
-<script src="result.js?v=6"></script>
-<script src="game.js?v=6"></script>
+<script src="face-cut.js?v=7"></script>
+<script src="sound.js?v=7"></script>
+<script src="bodies.js?v=7"></script>
+<script src="result.js?v=7"></script>
+<script src="game.js?v=7"></script>
 </body></html>
