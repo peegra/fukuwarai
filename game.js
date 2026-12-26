@@ -65,7 +65,7 @@ const db=new Promise(ok=>{try{const r=indexedDB.open('fukuwarai',1);r.onupgraden
 const mem=[];
 const store=async(m,f)=>{const d=await db;if(!d)return null;return new Promise((ok,ng)=>{const x=d.transaction('g',m),r=f(x.objectStore('g'));x.oncomplete=()=>ok(r.result);x.onerror=x.onabort=()=>ng(x.error)})};
 async function saveResult(){
-  const f=face,c=mk(400,500),q=c.getContext('2d');q.fillStyle='#f6dcd6';q.fillRect(0,0,400,500);q.translate(200,250);q.scale(.5,.5);drawFace(q,f,parts.map(o=>({...o,alpha:1})));
+  const f=face,c=mk(400,500),q=c.getContext('2d');q.fillStyle='#f6dcd6';q.fillRect(0,0,400,500);q.translate(200,250);q.scale(.5,.5);const keep=flat;flat=0;drawFace(q,f,parts.map(o=>({...o,alpha:1})));flat=keep;
   const rec={id:Date.now(),thumb:c.toDataURL('image/jpeg',.85),builtin:f===okame||!!f.builtin};
   if(!rec.builtin){f.ser??={hh:f.hh,base:f.base.toDataURL(),parts:f.parts.map(p=>({...p,img:p.img.toDataURL()}))};rec.face=f.ser}
   try{if(!await db)throw 0;await store('readwrite',s=>s.put(rec));const all=(await store('readonly',s=>s.getAllKeys())).sort((a,b)=>a-b);for(const k of all.slice(0,-40))await store('readwrite',s=>s.delete(k))}catch(e){mem.push(rec)}
@@ -94,6 +94,7 @@ let fresh=false;
 function setFace(f,isNew){fresh=!!isNew;face=f;parts=home(f);go('check');$('checkH').textContent=isNew?'パーツが見つかりました':'この顔でいいですか？';show('check')}
 // 「この顔であそぶ」のあと、画面の見かたを見せてスタートを待つ
 function ready(){
+  if(level)flatFace(face);
   Snd.init();
   parts=face.parts.map(p=>{const a=rand(0,TAU);return{p,out:outline(p.img),hx:p.x*K,hy:p.y*K,ox:Math.cos(a)*700,oy:Math.sin(a)*620,oa:rand(-3,3),
     s0:(55+5*(Math.random()*19|0))/100,x:p.x*K,y:p.y*K,s:1,a:0,alpha:1,fixed:false}});
@@ -160,7 +161,8 @@ document.addEventListener('touchmove',e=>{if(!e.target.closest?.('#past'))e.prev
 function outline(im){const o=9,c=mk(im.width+o*2,im.height+o*2),q=c.getContext('2d');for(let i=0;i<16;i++)q.drawImage(im,o+Math.cos(i/16*TAU)*7,o+Math.sin(i/16*TAU)*7);q.globalCompositeOperation='source-in';q.fillStyle='#fff';q.fillRect(0,0,c.width,c.height);return c}
 function drawPart(q,o,k,line,alpha=o.alpha){if(alpha<=0)return;q.save();q.globalAlpha*=alpha;q.translate(o.x*k/K,o.y*k/K);q.rotate(o.a);q.scale(o.s*k,o.s*k);if(line&&o.out)q.drawImage(o.out,-o.out.width/2,-o.out.height/2);q.drawImage(o.p.img,-o.p.w/2,-o.p.h/2);q.restore()}
 // 顔キャンバスと同じ縮尺で描く（呼ぶ側で拡大縮小する）
-function drawFace(q,f,ps,line){q.drawImage(f.base,-FW/2,-FH/2);for(const o of ps)drawPart(q,o,1,line)}
+let flat=0; // 平らな顔の濃さ。レベル2以上のゲーム中だけ1になる
+function drawFace(q,f,ps,line){q.drawImage(f.base,-FW/2,-FH/2);if(flat>0&&f.flat){q.save();q.globalAlpha*=flat;q.drawImage(f.flat,-FW/2,-FH/2);q.restore()}for(const o of ps)drawPart(q,o,1,line)}
 function headAt(x,y,k,ps,rot=0,line=false,sx=1){g.save();g.translate(x,y);g.rotate(rot);g.scale(k*sx,k);if(face||mode==='title')drawFace(g,face||okame,ps,line);g.restore()}
 // 動かしているパーツ。rest は残り時間の割合(1→0)
 function aim(o,x,rest){
@@ -195,6 +197,7 @@ const titleParts=home(okame).map((o,i)=>({...o,out:outline(o.p.img),ox:o.x+[-70,
 let clock=0;
 function frame(dt){
   clock+=dt;t+=dt;Snd.tick();
+  flat=!level||!face?0:mode==='count'?clamp(t/.6,0,1):mode==='play'?1:mode==='reveal'?clamp(1-(t-1.6)/.25,0,1):0;
   g.setTransform(1,0,0,1,0,0);g.fillStyle='#d9301f';g.fillRect(0,0,cv.width,cv.height);
   g.setTransform(DPR*S,0,0,DPR*S,cv.width/2,cv.height/2);g.fillStyle=wave;g.fillRect(-W/2,-H/2,W,H);
   if(mode==='title'){

@@ -104,19 +104,38 @@ function cutFace(src,lm){
   return{base,hh,parts};
 }
 
+// レベル2以上のゲーム中に使う、平らな顔。形は輪郭だけで決めるので、パーツの場所の手がかりにならない
+function flatFace(f){
+  if(f.flat)return f.flat;
+  const c=mk(LW,LH),q=c.getContext('2d',{willReadFrequently:true});q.imageSmoothingQuality='high';q.drawImage(f.base,0,0,LW,LH);
+  const d=q.getImageData(0,0,LW,LH).data,mid=LH/2+f.hh*.05/Q|0;let x0=LW,x1=0;for(let x=0;x<LW;x++)if(d[(mid*LW+x)*4+3]>128){x0=Math.min(x0,x);x1=Math.max(x1,x)}
+  const cx=(x0+x1)/2*Q,rx=(x1-x0)*Q*.455,top=FH/2-f.hh*.27,bot=FH/2+f.hh*.53,cy=(top+bot)/2,ry=(bot-top)/2,sg=(v,e)=>Math.sign(v)*Math.abs(v)**e;
+  const O=Array.from({length:40},(_,i)=>{const t=i/40*2*Math.PI;return[cx+rx*sg(Math.cos(t),.8),cy+ry*sg(Math.sin(t),.8)]});
+  const inn=mask([O],24,0),alpha=mask([O],0,5),sam=[];
+  for(let i=0;i<LW*LH;i+=3)if(alpha[i]>.99&&d[i*4+3]>250)sam.push([d[i*4],d[i*4+1],d[i*4+2]]);
+  sam.sort((a,b)=>a[0]+a[1]+a[2]-b[0]-b[1]-b[2]);const mm=sam.slice(sam.length*.4|0,sam.length*.75|0),skin=[0,1,2].map(k=>mm.reduce((t,p)=>t+p[k],0)/mm.length);
+  const rgb=new Float32Array(LW*LH*3),idx=[];
+  for(let i=0;i<LW*LH;i++){const x=i%LW,y=i/LW|0,isIn=inn[i]>.5&&x&&y&&x<LW-1&&y<LH-1;if(isIn)idx.push(i);const solid=d[i*4+3]>250;
+    for(let k=0;k<3;k++)rgb[i*3+k]=isIn||!solid?skin[k]:Math.min(skin[k]*1.06,Math.max(skin[k]*.92,d[i*4+k]))}
+  for(let it=0;it<300;it++)for(let n=0;n<idx.length;n++){const i=idx[it&1?idx.length-1-n:n]*3;for(let k=0;k<3;k++)rgb[i+k]+=1.85*((rgb[i+k-3]+rgb[i+k+3]+rgb[i+k-LW*3]+rgb[i+k+LW*3])/4-rgb[i+k])}
+  const o=mk(FW,FH),g=o.getContext('2d');g.imageSmoothingQuality='high';g.drawImage(f.base,0,0);g.drawImage(maskCanvas(alpha,rgb),0,0,FW,FH);g.globalCompositeOperation='destination-in';g.drawImage(f.base,0,0);
+  return f.flat=o;
+}
+
 // 写真がなくても遊べる、おかめの顔
-function okameFace(){
+function okameFace(plain){
   const base=mk(FW,FH),g=base.getContext('2d'),E=(q,x,y,a,b,f)=>{q.fillStyle=f;q.beginPath();q.ellipse(x,y,a,b,0,0,7);q.fill()};
   g.translate(400,500);
   g.fillStyle='#1d1416';g.beginPath();g.moveTo(-350,60);g.bezierCurveTo(-400,-330,-220,-470,0,-470);g.bezierCurveTo(220,-470,400,-330,350,60);g.bezierCurveTo(330,240,-330,240,-350,60);g.fill();
   g.fillStyle='#fff6ee';g.beginPath();g.moveTo(0,-330);g.bezierCurveTo(130,-300,300,-190,322,40);g.bezierCurveTo(400,230,260,470,0,470);g.bezierCurveTo(-260,470,-400,230,-322,40);g.bezierCurveTo(-300,-190,-130,-300,0,-330);g.fill();
   g.strokeStyle='#4a3639';g.lineWidth=6;g.lineCap='round';for(const s of[-1,1])for(const t of[0,1,2]){g.beginPath();g.moveTo(s*(14+t*26),-440+t*8);g.quadraticCurveTo(s*(190+t*40),-400+t*34,s*(306+t*14),-120+t*30);g.stroke()}
-  for(const s of[-1,1]){const r=g.createRadialGradient(s*222,170,10,s*222,170,112);r.addColorStop(0,'#ff8f86');r.addColorStop(1,'#ff8f8600');E(g,s*222,170,112,112,r)}
+  const flat=plain?null:okameFace(true).base; // ほほ紅のない顔
+  if(!plain)for(const s of[-1,1]){const r=g.createRadialGradient(s*222,170,10,s*222,170,112);r.addColorStop(0,'#ff8f86');r.addColorStop(1,'#ff8f8600');E(g,s*222,170,112,112,r)}
   for(let i=0;i<5;i++){const a=i/5*6.283-1.57;E(g,-190+Math.cos(a)*36,-372+Math.sin(a)*36,30,30,'#f2545b')}E(g,-190,-372,18,18,'#ffc93c');
   const part=(key,x,y,w,h,f)=>{const c=mk(w,h),q=c.getContext('2d');q.translate(w/2,h/2);q.lineCap='round';f(q);return{key,name:NAMES[key],img:c,x,y,w,h}};
   const brow=s=>q=>{q.rotate(s*.12);E(q,0,0,62,27,'#3a2a2d')};
   const eye=s=>q=>{q.strokeStyle='#1d1416';q.lineWidth=17;q.beginPath();q.moveTo(-74,16);q.quadraticCurveTo(0,-42,74,16);q.stroke();q.lineWidth=8;for(const t of[0,1]){q.beginPath();q.moveTo(s*(62-t*16),6-t*8);q.lineTo(s*(82-t*14),-14-t*10);q.stroke()}};
-  return{base,hh:940,parts:[part('browR',-135,-190,140,80,brow(-1)),part('browL',135,-190,140,80,brow(1)),part('eyeR',-150,-35,190,90,eye(-1)),part('eyeL',150,-35,190,90,eye(1)),
+  return{base,flat,hh:940,parts:[part('browR',-135,-190,140,80,brow(-1)),part('browL',135,-190,140,80,brow(1)),part('eyeR',-150,-35,190,90,eye(-1)),part('eyeL',150,-35,190,90,eye(1)),
     part('nose',0,95,150,120,q=>{E(q,0,8,56,42,'#ffdccb');q.strokeStyle='#c98772';q.lineWidth=9;q.beginPath();q.moveTo(-54,16);q.quadraticCurveTo(-46,48,-14,40);q.quadraticCurveTo(0,52,14,40);q.quadraticCurveTo(46,48,54,16);q.stroke()}),
     part('mouth',0,275,190,130,q=>{q.fillStyle='#d9301f';q.beginPath();q.moveTo(-76,-14);q.quadraticCurveTo(-38,-52,0,-28);q.quadraticCurveTo(38,-52,76,-14);q.quadraticCurveTo(0,86,-76,-14);q.fill();q.strokeStyle='#8d140b';q.lineWidth=7;q.beginPath();q.moveTo(-74,-14);q.quadraticCurveTo(0,14,74,-14);q.stroke()})]};
 }
