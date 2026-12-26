@@ -129,7 +129,7 @@ if(document.fullscreenEnabled){$('full').hidden=false;$('full').onclick=()=>docu
 const ptr=new Map();let act=null,base=null,order=[],turnNo=0,left=0,wait=0,moved=false,rings=[];
 const pos=e=>[(e.clientX-innerWidth/2)/S,(e.clientY-innerHeight/2)/S];
 const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
-const metric=()=>{const [A,B=A]=[...ptr.values()];return{x:(A[0]+B[0])/2,y:(A[1]+B[1])/2,d:Math.max(60,Math.hypot(B[0]-A[0],B[1]-A[1])),a:Math.atan2(B[1]-A[1],B[0]-A[0])}};
+const metric=(q=[...ptr.values()])=>{const [A,B=A]=q;return{x:(A[0]+B[0])/2,y:(A[1]+B[1])/2,d:Math.max(60,Math.hypot(B[0]-A[0],B[1]-A[1])),a:Math.atan2(B[1]-A[1],B[0]-A[0])}};
 // 指の本数が変わるたびに基準を取り直すので、パーツは飛ばない
 function rebase(){if(!act||!ptr.size){base=null;return}const m=metric();base={m,la:m.a,turn:0,two:ptr.size>1,x:act.x,y:act.y,a:act.a,s:act.s,ra:act.a,rs:act.s}}
 // 水平からのずれ(0〜90度)。上下が逆でも同じ音になる
@@ -147,10 +147,10 @@ function move(){
   }
   if(Math.hypot(p.x-b.x,p.y-b.y)>10||Math.abs(p.a-b.a)>.08||Math.abs(p.s-b.s)>.03)moved=true;
 }
-cv.addEventListener('pointerdown',e=>{if(mode!=='play')return;e.preventDefault();try{cv.setPointerCapture(e.pointerId)}catch(_){}
+cv.addEventListener('pointerdown',e=>{if(mode==='title'){e.preventDefault();try{cv.setPointerCapture(e.pointerId)}catch(_){}return topDown(e)}if(mode!=='play')return;e.preventDefault();try{cv.setPointerCapture(e.pointerId)}catch(_){}
   if(ptr.size>=2)return;ptr.set(e.pointerId,pos(e));if(act&&LEVELS[level].hide)act.hidden=true;rebase()});
-cv.addEventListener('pointermove',e=>{if(!ptr.has(e.pointerId))return;ptr.set(e.pointerId,pos(e));if(act&&base)move()});
-const up=ok=>e=>{if(!ptr.delete(e.pointerId))return;
+cv.addEventListener('pointermove',e=>{if(tp.has(e.pointerId)){tp.set(e.pointerId,pos(e));if(hb)topMove();return}if(!ptr.has(e.pointerId))return;ptr.set(e.pointerId,pos(e));if(act&&base)move()});
+const up=ok=>e=>{if(tp.delete(e.pointerId)){if(!tp.size)held=null;holdBase();return}if(!ptr.delete(e.pointerId))return;
   // すべての指をはなしたら決定。触れただけ・顔の外のときは、時間内なら続けられる
   if(act&&!ptr.size&&ok&&moved&&onFace(act)<=1.05)place();else rebase()};
 cv.addEventListener('pointerup',up(true));cv.addEventListener('pointercancel',up(false));
@@ -193,7 +193,21 @@ function pad(){
   const q=[...ptr.values()];g.strokeStyle='#ffc93c';g.lineWidth=7;if(q[1]){g.beginPath();g.moveTo(...q[0]);g.lineTo(...q[1]);g.stroke()}for(const [a,b] of q){g.beginPath();g.arc(a,b,54,0,TAU);g.stroke()}
 }
 const disc=(x,y,r,c)=>{g.fillStyle=c;g.beginPath();g.arc(x,y,r,0,TAU);g.fill()};
-const titleParts=home(okame).map((o,i)=>({...o,out:outline(o.p.img),ox:o.x+[-70,60,40,-30,75,-85][i],oy:o.y+[-20,45,-55,60,20,-10][i],oa:[.5,-.35,.25,2.9,-.6,.4][i],s:[1.1,.85,1.2,1,1.25,1.1][i]}));
+const titleParts=home(okame).map((o,i)=>({...o,out:outline(o.p.img),ox:o.x+[-70,60,40,-30,75,-85][i],oy:o.y+[-20,45,-55,60,20,-10][i],oa:[.5,-.35,.25,2.9,-.6,.4][i],s:[1.1,.85,1.2,1,1.25,1.1][i],ph:i*1.3}));
+// トップの顔のパーツは、指で動かして遊べる。ox・oy・oa を動かし、ふわふわはその上に足す
+const TK=.8/K,topX=()=>W*.27,tp=new Map();let held=null,hb=null;
+function holdBase(){hb=held&&tp.size?{m:metric([...tp.values()]),x:held.ox,y:held.oy,a:held.oa,s:held.s,turn:0}:null;if(hb)hb.la=hb.m.a}
+function topDown(e){
+  if(tp.size>=2)return;tp.set(e.pointerId,pos(e));
+  if(!held){const m=metric([...tp.values()]);let bd=1e9;for(const o of titleParts){const d=Math.hypot(topX()+o.x*TK-m.x,20+o.y*TK-m.y);if(d<Math.max(o.p.w,o.p.h)*o.s*.4+(tp.size>1?60:25)&&d<bd){bd=d;held=o}}
+    if(held){titleParts.splice(titleParts.indexOf(held),1);titleParts.push(held);Snd.tap()}}
+  holdBase();
+}
+function topMove(){
+  const m=metric([...tp.values()]),b=hb,o=held;b.turn+=wrap(m.a-b.la);b.la=m.a;o.oa=b.a+b.turn;o.s=clamp(b.s*m.d/b.m.d,.4,2.4);
+  const k=o.s/b.s,c=Math.cos(b.turn)*k,n=Math.sin(b.turn)*k,dx=topX()+b.x*TK-b.m.x,dy=20+b.y*TK-b.m.y; // 指と指の間を中心に回す
+  o.ox=(clamp(m.x+dx*c-dy*n,0,W/2-50)-topX())/TK;o.oy=(clamp(m.y+dx*n+dy*c,-H/2+50,H/2-50)-20)/TK;
+}
 let clock=0;
 let bgmNow=-1;
 function frame(dt){
@@ -204,7 +218,7 @@ function frame(dt){
   g.setTransform(1,0,0,1,0,0);g.fillStyle='#d9301f';g.fillRect(0,0,cv.width,cv.height);
   g.setTransform(DPR*S,0,0,DPR*S,cv.width/2,cv.height/2);g.fillStyle=wave;g.fillRect(-W/2,-H/2,W,H);
   if(mode==='title'){
-    const x=W*.27;disc(x,20,420,'#fff');titleParts.forEach((o,i)=>{const w=Math.sin(clock*1.6+i*1.3);o.x=o.ox+w*5;o.y=o.oy+Math.cos(clock*1.3+i)*6;o.a=o.oa+w*.07});
+    const x=topX();disc(x,20,420,'#fff');titleParts.forEach(o=>{const w=Math.sin(clock*1.6+o.ph);o.x=o.ox+w*5;o.y=o.oy+Math.cos(clock*1.3+o.ph)*6;o.a=o.oa+w*.07});
     headAt(x,20+Math.sin(clock*1.4)*6,.8,titleParts,Math.sin(clock*.9)*.04,true);
   }else if(mode==='check'){
     const x=-W*.14;disc(x,0,420,'#fff');headAt(x,0,.8,parts);
@@ -267,5 +281,5 @@ addEventListener('resize',fit);document.addEventListener('visibilitychange',()=>
 for(const n of['touchend','pointerup'])addEventListener(n,()=>Snd.init(),true);
 addEventListener('click',e=>{Snd.init();const b=e.target.closest?.('button');if(b||!['count','play','reveal','dance'].includes(mode))Snd.tap(b?.classList.contains('main'))},true);
 fit();makeWave();show('title');document.fonts?.ready.then(()=>{});requestAnimationFrame(loop);
-window.__game={get mode(){return mode},get parts(){return parts},get S(){return S},get W(){return W},get act(){return act},angleStep,sizeStep,setBody:i=>body=i,frame};
+window.__game={titleParts,topX,TK,get W(){return W},get mode(){return mode},get parts(){return parts},get S(){return S},get act(){return act},angleStep,sizeStep,setBody:i=>body=i,frame};
 }
