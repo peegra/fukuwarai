@@ -28,20 +28,42 @@ function dialog(h,p,btns){$('overH').textContent=h;$('overP').textContent=p;$('o
 
 /* ---------- 写真 ---------- */
 let stream=null,facing='user',camReq=0;
-function stopCam(){camReq++;stream?.getTracks().forEach(x=>x.stop());stream=null;$('video').srcObject=null}
+function stopCam(){camLive=false;camReq++;stream?.getTracks().forEach(x=>x.stop());stream=null;$('video').srcObject=null}
+// 端末によっては、許可されても真っ黒な映像しか来ないことがある。
+// 先に画面を出してから映像をつなぎ、本当に映っているかを確かめ、だめなら条件をゆるめてつなぎ直す
+let camLive=false;
+function camReady(on){camLive=on;$('shut').disabled=!on;$('camP').textContent=on?'顔を枠に合わせて、正面を向いてください':'カメラを準備しています…'}
+function camFail(h,p){stopCam();camReady(false);dialog(h,p,[['タブレットのカメラで撮る',()=>$('fileCam').click(),'main'],['もう一度ためす',openCam],['もどる',toTitle,'sub']])}
 async function openCam(){
-  from='cam';Snd.init();stopCam();const my=camReq;prepareAI().catch(()=>{});
-  try{
-    const st=await navigator.mediaDevices.getUserMedia({video:{facingMode:facing,width:{ideal:1920},height:{ideal:1440}},audio:false});
+  from='cam';Snd.init();stopCam();prepareAI().catch(()=>{});go('photo');show('cam');camReady(false);
+  if(!navigator.mediaDevices?.getUserMedia)return camFail('この画面ではカメラを直接使えません','下のボタンからタブレットのカメラで撮影すると、そのまま続けられます。');
+  const tries=[{facingMode:facing,width:{ideal:1280},height:{ideal:960}},{facingMode:facing},true];
+  for(let n=0;n<tries.length;n++){
+    stopCam();const my=camReq;let st;
+    try{st=await navigator.mediaDevices.getUserMedia({video:tries[n],audio:false})}
+    catch(e){
+      if(my!==camReq)return;
+      if(e.name==='NotAllowedError'||e.name==='SecurityError')return camFail('カメラの許可が必要です','ブラウザの設定で、このページのカメラを「許可」にしてください。下のボタンからタブレットのカメラで撮影しても、そのまま続けられます。');
+      continue;
+    }
     if(my!==camReq){st.getTracks().forEach(x=>x.stop());return}
-    stream=st;$('video').srcObject=st;$('video').classList.toggle('mir',facing==='user');go('photo');show('cam');await $('video').play().catch(()=>{});
-  }catch(e){
-    if(my!==camReq)return;go('photo');
-    dialog('この画面ではカメラを直接使えません','タブレットのカメラアプリで撮影して、そのまま続けられます。顔を正面に向けて、大きめに写してください。ブラウザがカメラの許可を聞いてきたときは、許可してからもう一度お試しください。',
-      [['カメラで撮る',()=>$('fileCam').click(),'main'],['もう一度ためす',openCam],['もどる',toTitle,'sub']]);
+    stream=st;
+    const old=$('video'),v=old.cloneNode();v.muted=true;v.playsInline=true;old.replaceWith(v); // 毎回新しい video を使う
+    v.classList.toggle('mir',st.getVideoTracks()[0].getSettings?.().facingMode!=='environment'&&facing==='user');
+    v.srcObject=st;v.play().catch(()=>{});
+    if(await picture(v,my))return camReady(true);
+    if(my!==camReq)return;
   }
+  camFail('カメラの映像が届きません','ほかのアプリがカメラを使っている、画面を2つに分けて使っている、レンズがふさがっている、などのときに黒くなります。下のボタンからタブレットのカメラで撮影すると、そのまま続けられます。');
 }
-$('shut').onclick=()=>{const v=$('video');if(!v.videoWidth)return;const c=mk(v.videoWidth,v.videoHeight);c.getContext('2d').drawImage(v,0,0);Snd.tick1(1);stopCam();analyse(c)};
+// 映像が来ていて、真っ黒ではないか
+const eye=mk(16,12),eg=eye.getContext('2d',{willReadFrequently:true});
+function lit(v){if(v.readyState<2||!v.videoWidth)return false;eg.drawImage(v,0,0,16,12);const d=eg.getImageData(0,0,16,12).data;for(let i=0;i<d.length;i+=4)if(d[i]+d[i+1]+d[i+2]>42)return true;return false}
+async function picture(v,my){for(let i=0;i<20;i++){await new Promise(r=>setTimeout(r,150));if(my!==camReq)return false;if(v.paused)v.play().catch(()=>{});if(lit(v))return true}return false}
+// 使っている途中で映像が止まったら、つなぎ直す
+setInterval(()=>{if(!camLive||document.hidden||$('cam').hidden)return;const k=stream?.getVideoTracks()[0];if(!k||k.muted||k.readyState==='ended'){camReady(false);openCam()}},1500);
+$('camAlt').onclick=()=>$('fileCam').click();
+$('shut').onclick=()=>{const v=$('video');if(!camLive||!v.videoWidth)return;const c=mk(v.videoWidth,v.videoHeight);c.getContext('2d').drawImage(v,0,0);Snd.tick1(1);stopCam();analyse(c)};
 $('flip').onclick=()=>{facing=facing==='user'?'environment':'user';openCam()};
 async function fromFile(inp,choose){
   const f=inp.files[0];inp.value='';if(!f)return;const url=URL.createObjectURL(f);
